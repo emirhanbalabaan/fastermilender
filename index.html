@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FasterMilender v4 — 2GB VRAM Engine</title>
+  </head>
+  <body>
+    <div id="app" class="studio-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-badge">9:16</span>
+          <div>
+            <h1 id="story-title">FasterMilender</h1>
+            <span class="subtitle">Rust + Three.js · Silent/SFX · 16-Tool Claude MCP</span>
+          </div>
+        </div>
+        <div class="topbar-controls">
+          <select id="template-select" class="select compact" title="Load Story Template">
+            <option value="">Load Template...</option>
+            <option value="locked_basement">The Locked Basement</option>
+            <option value="midnight_alley">Midnight Alley (Rain)</option>
+            <option value="last_elevator">Last Elevator (Horror)</option>
+            <option value="abandoned_subway">Abandoned Subway (Loop)</option>
+            <option value="security_room">Camera 03 (Security Room)</option>
+            <option value="cabin_porch">Cabin Knock (Storm)</option>
+          </select>
+          <button id="btn-cam-mode" class="btn compact-btn" title="Toggle Director Camera vs Free Orbit & Actor Drag">
+            Mode: Director 9:16
+          </button>
+        </div>
+        <div class="status-pills">
+          <span id="bridge-pill" class="pill pill-warn">Bridge: Connecting...</span>
+          <span id="encoder-pill" class="pill">Encoder: probing...</span>
+          <span id="idle-pill" class="pill pill-ok">GPU: On-Demand</span>
+        </div>
+      </header>
+
+      <aside class="panel panel-left">
+        <section class="card">
+          <h2>2GB VRAM Budget</h2>
+          <div class="vram-meter">
+            <div class="vram-bar-bg">
+              <div id="vram-bar-fill" class="vram-bar-fill" style="width: 15%"></div>
+            </div>
+            <div class="vram-labels">
+              <span id="vram-value">0 / 650 MB</span>
+              <span id="gpu-mem-info">tex: 0 · geo: 0</span>
+            </div>
+          </div>
+          <label class="field-label" for="postfx-select">Render Profile</label>
+          <select id="postfx-select" class="select">
+            <option value="cinematic">Cinematic (ACES + Bloom + Vignette)</option>
+            <option value="n8ao">Cinematic + N8AO (halfRes AO)</option>
+            <option value="raw_ultra_low">Ultra-Low VRAM Raw</option>
+          </select>
+        </section>
+
+        <section class="card grow-scroll">
+          <div class="card-head">
+            <h2>Shots</h2>
+            <button id="btn-add-shot" class="btn tiny-btn">+ Add</button>
+          </div>
+          <div id="shots-list" class="shots-list"></div>
+        </section>
+
+        <section class="card">
+          <h2>1-Click GLB Import (2GB Opt)</h2>
+          <div class="import-row">
+            <select id="import-category" class="select">
+              <option value="characters">Character (.glb)</option>
+              <option value="envs">Environment (.glb)</option>
+              <option value="animations">Mocap Clip (.glb)</option>
+            </select>
+            <label class="btn compact-btn file-btn">
+              Import
+              <input id="file-import-glb" type="file" accept=".glb" hidden />
+            </label>
+          </div>
+          <div id="cast-list" class="cast-list"></div>
+        </section>
+      </aside>
+
+      <main class="stage-area">
+        <div class="stage-toolbar">
+          <button id="btn-play" class="btn btn-primary">Play</button>
+          <span id="time-readout" class="mono">0.00s / 0.00s · F0</span>
+          <label class="toggle">
+            <input id="chk-safe-zones" type="checkbox" checked />
+            <span>Shorts Safe-Zone</span>
+          </label>
+          <label class="toggle">
+            <input id="chk-audio" type="checkbox" checked />
+            <span>SFX Preview</span>
+          </label>
+        </div>
+        <div class="canvas-frame">
+          <canvas id="stage-canvas" width="540" height="960"></canvas>
+        </div>
+      </main>
+
+      <aside class="panel panel-right">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="inspector">Inspector</button>
+          <button class="tab-btn" data-tab="doctor">Doctor</button>
+          <button class="tab-btn" data-tab="export">Export</button>
+        </div>
+
+        <section id="tab-inspector" class="card grow-scroll tab-pane">
+          <h2>Active Shot Inspector</h2>
+          <div class="grid-2">
+            <label class="field-label">Duration (s)
+              <input id="ins-duration" type="number" step="0.1" min="0.5" max="15" class="input" />
+            </label>
+            <label class="field-label">FOV (°)
+              <input id="ins-fov" type="number" step="1" min="18" max="90" class="input" />
+            </label>
+          </div>
+          <label class="field-label">Camera Preset
+            <select id="ins-camera" class="select">
+              <option value="follow_behind_low">follow_behind_low</option>
+              <option value="close_up_tension">close_up_tension</option>
+              <option value="over_the_shoulder">over_the_shoulder</option>
+              <option value="low_angle_reveal">low_angle_reveal</option>
+              <option value="first_person_pov">first_person_pov</option>
+              <option value="dolly_zoom_shock">dolly_zoom_shock</option>
+              <option value="orbit_dramatic">orbit_dramatic</option>
+            </select>
+          </label>
+          <label class="field-label">Atmosphere Preset
+            <select id="ins-atmo" class="select">
+              <option value="cold_night">cold_night</option>
+              <option value="warm_noir">warm_noir</option>
+              <option value="fluorescent_liminal">fluorescent_liminal</option>
+              <option value="moonlit_fog">moonlit_fog</option>
+              <option value="emergency_red">emergency_red</option>
+            </select>
+          </label>
+          <div class="grid-2">
+            <label class="field-label">Particles
+              <select id="ins-particles" class="select">
+                <option value="dust_motes">dust_motes</option>
+                <option value="rain">rain</option>
+                <option value="embers">embers</option>
+                <option value="none">none</option>
+              </select>
+            </label>
+            <label class="field-label">Shake (0-1)
+              <input id="ins-shake" type="number" step="0.02" min="0" max="1" class="input" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field-label">Lead Anim
+              <select id="ins-anim" class="select">
+                <option value="idle_tense">idle_tense</option>
+                <option value="walk_cautious">walk_cautious</option>
+                <option value="walk_normal">walk_normal</option>
+                <option value="run_panic">run_panic</option>
+                <option value="look_around">look_around</option>
+                <option value="step_back_shock">step_back_shock</option>
+                <option value="kneel_inspect">kneel_inspect</option>
+                <option value="reach_out">reach_out</option>
+              </select>
+            </label>
+            <label class="field-label">Hand Prop
+              <select id="ins-prop" class="select">
+                <option value="">none</option>
+                <option value="flashlight">flashlight</option>
+                <option value="phone_glow">phone_glow</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field-label">Transition
+              <select id="ins-transition" class="select">
+                <option value="cut">cut</option>
+                <option value="fade_black">fade_black</option>
+                <option value="flash_cut">flash_cut</option>
+                <option value="glitch_cut">glitch_cut</option>
+              </select>
+            </label>
+            <label class="field-label">Auto-Footsteps
+              <select id="ins-footsteps" class="select">
+                <option value="">none</option>
+                <option value="wood">wood</option>
+                <option value="wet">wet</option>
+                <option value="metal">metal</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field-label">Expression
+              <select id="ins-expression" class="select">
+                <option value="neutral">neutral</option>
+                <option value="fear_wide">fear_wide</option>
+                <option value="suspicious_squint">suspicious_squint</option>
+                <option value="shock_gasp">shock_gasp</option>
+                <option value="relief">relief</option>
+              </select>
+            </label>
+            <label class="field-label">Bokeh DoF (0-4)
+              <input id="ins-bokeh" type="number" step="0.2" min="0" max="4" value="0" class="input" />
+            </label>
+          </div>
+          <label class="field-label">Caption Text (English Hook)
+            <input id="ins-caption" type="text" class="input" placeholder="3:00 AM." />
+          </label>
+          <label class="field-label">Subtext
+            <input id="ins-subtext" type="text" class="input" placeholder="THE LOCK MOVED." />
+          </label>
+          <label class="toggle">
+            <input id="ins-beams" type="checkbox" checked />
+            <span>Fake Volumetric Light Beams</span>
+          </label>
+          <label class="toggle">
+            <input id="ins-loop" type="checkbox" />
+            <span>Seamless Viral Loop</span>
+          </label>
+          <button id="btn-save-shot" class="btn btn-accent">Save Shot to story.json</button>
+        </section>
+
+        <section id="tab-doctor" class="card grow-scroll tab-pane hidden">
+          <div class="card-head">
+            <h2>Scene Doctor</h2>
+            <button id="btn-autofix" class="btn tiny-btn btn-accent">Auto-Fix</button>
+          </div>
+          <div id="doctor-summary" class="doctor-summary"></div>
+          <div id="doctor-issues" class="doctor-issues"></div>
+        </section>
+
+        <section id="tab-export" class="card grow-scroll tab-pane hidden">
+          <h2>Export &amp; Claude Code</h2>
+          <div class="btn-stack">
+            <button id="btn-storyboard" class="btn">Render Storyboard PNG</button>
+            <button id="btn-thumbnail" class="btn">Render 1080×1920 Thumbnail PNG</button>
+            <button id="btn-export-mp4" class="btn btn-accent">Export 1080×1920 MP4 + SFX</button>
+          </div>
+          <div id="export-progress" class="progress-wrap hidden">
+            <div class="vram-bar-bg">
+              <div id="export-bar-fill" class="vram-bar-fill accent" style="width: 0%"></div>
+            </div>
+            <div id="export-status" class="mono small">Ready</div>
+          </div>
+          <div id="action-log" class="action-log">Waiting for project...</div>
+        </section>
+      </aside>
+
+      <footer class="timeline-area">
+        <div class="timeline-header">
+          <span class="mono small">TIMELINE · SFX MARKERS</span>
+          <input id="scrubber" type="range" min="0" max="1" step="0.01" value="0" />
+        </div>
+        <div id="timeline-track" class="timeline-track"></div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

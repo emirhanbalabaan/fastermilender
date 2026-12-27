@@ -1,0 +1,9 @@
+/target/
+/src-tauri/target/
+/node_modules/
+/dist/
+/examples/
+/fastermilender-project/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,23 @@
+[package]
+name = "studio-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum = "0.7"
+glam = "0.29"
+gltf = { version = "1.4", features = ["utils", "names", "extras"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+notify = "6.1"
+schemars = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["cors", "fs"] }
+futures-util = "0.3"
+
+[dev-dependencies]
+tempfile = "3.13"
