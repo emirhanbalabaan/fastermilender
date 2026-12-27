@@ -374,7 +374,7 @@ async fn mcp_render_video_handler(
         }),
     });
 
-    match tokio::time::timeout(Duration::from_secs(300), rx).await {
+    match tokio::time::timeout(Duration::from_secs(3600), rx).await {
         Ok(Ok(path)) => (
             StatusCode::OK,
             Json(json!({
@@ -701,10 +701,10 @@ pub async fn run_bridge_server(project_dir: &Path, port: u16) -> std::io::Result
     });
 
     let app = build_router(state);
-    let listener = match tokio::net::TcpListener::bind((std::net::Ipv6Addr::UNSPECIFIED, port)).await
+    let listener = match tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
     {
         Ok(l) => l,
-        Err(_) => tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port)).await?,
+        Err(e) => return Err(e),
     };
     axum::serve(listener, app).await
 }

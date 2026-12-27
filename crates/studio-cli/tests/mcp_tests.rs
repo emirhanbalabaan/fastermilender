@@ -67,14 +67,14 @@ fn mcp_stdio_server_supports_all_16_tools_cleanly() {
     .unwrap();
     stdin.flush().unwrap();
 
-    // 3. tools/list -> assert 16 tools
+    // 3. tools/list -> assert 17 tools
     let list = send_rpc(
         &mut stdin,
         &mut reader,
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
     );
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 16, "Expected 16 MCP tools, got {}", tools.len());
+    assert_eq!(tools.len(), 17, "Expected 17 MCP tools, got {}", tools.len());
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for required in [
         "get_story_schema",

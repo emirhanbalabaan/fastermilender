@@ -15,6 +15,17 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality?: number)
   });
 }
 
+/**
+ * Synchronous JPEG encoding for the frame loop. `toBlob` waits for browser idle time,
+ * which can add more than a second per frame while the GPU is busy.
+ */
+function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Uint8Array {
+  const binary = atob(canvas.toDataURL('image/jpeg', quality).split(',', 2)[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export interface StoryboardUploadResult {
   output_path: string;
   exposure?: ExposureReport | null;
@@ -128,12 +139,12 @@ export async function exportVideoMp4(
   try {
     for (let frame = 0; frame < totalFrames; frame++) {
       const globalTime = frame / Math.max(1, story.fps);
-      await engine.renderAtTime(globalTime, false, true);
-      const jpgBlob = await canvasToBlob(engine.compositeCanvas, 'image/jpeg', 0.94);
+      await engine.renderVideoFrame(globalTime);
+      const jpg = canvasToJpeg(engine.compositeCanvas, 0.94);
       const frameResp = await fetch(`${bridgeBase}/api/export/frame`, {
         method: 'POST',
         headers: { 'Content-Type': 'image/jpeg' },
-        body: jpgBlob,
+        body: jpg,
       });
       if (!frameResp.ok) {
         throw new Error(`Frame ${frame} upload failed: HTTP ${frameResp.status}`);

@@ -80,6 +80,12 @@ pub struct Story {
     pub master_audio: bool,
     #[serde(default)]
     pub bgm: Option<AudioTrack>,
+    /// Voiceover with word timings. Written by the `import_voice` tool; BGM ducks under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceTrack>,
+    /// Export motion blur. Unset means "auto" for `real_*` atmospheres and "off" for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion_blur: Option<MotionBlurSpec>,
     #[serde(default)]
     pub animations: BTreeMap<String, String>,
     pub cast: BTreeMap<String, CastMember>,
@@ -126,6 +132,45 @@ pub struct AudioTrack {
     pub file: String,
     #[serde(default = "default_volume")]
     pub volume: f32,
+}
+
+fn default_voice_volume() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct WordTiming {
+    pub w: String,
+    /// Start in seconds from the beginning of the voice file
+    pub s: f32,
+    pub e: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct VoiceTrack {
+    pub file: String,
+    #[serde(default = "default_voice_volume")]
+    pub volume: f32,
+    /// Second of the video at which the voice starts
+    #[serde(default)]
+    pub at: f32,
+    /// Show one big word at a time
+    #[serde(default = "default_true")]
+    pub captions: bool,
+    /// Words drawn in yellow
+    #[serde(default)]
+    pub emphasis: Vec<String>,
+    #[serde(default)]
+    pub words: Vec<WordTiming>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MotionBlurSpec {
+    /// "auto" (only frames where the camera or an actor moves fast), "all" or "off"
+    pub mode: String,
+    /// Shot ids that always get full blur, for fast limbs or stage objects "auto" cannot see
+    #[serde(default)]
+    pub full_shots: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -210,7 +255,8 @@ pub struct Shot {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AtmosphereSpec {
-    /// Supported presets: "cold_night", "warm_noir", "fluorescent_liminal", "moonlit_fog", "emergency_red"
+    /// Supported presets: "cold_night", "warm_noir", "fluorescent_liminal", "moonlit_fog", "emergency_red",
+    /// and the realistic outdoor looks "real_day", "real_gold" (need the matching file in `hdri/`)
     #[serde(default = "default_atmosphere_preset")]
     pub preset: String,
     #[serde(default = "default_fog_density")]
@@ -287,9 +333,12 @@ pub struct ActorAction {
     /// Supported animations: "idle_tense", "walk_cautious", "walk_normal", "run_panic", "look_around", "step_back_shock", "kneel_inspect", "reach_out"
     #[serde(default)]
     pub anim: Option<String>,
-    /// Supported hand props: "flashlight", "phone_glow"
+    /// Supported hand props: "flashlight", "phone_glow", or a prop model such as "props/shovel.glb"
     #[serde(default)]
     pub prop: Option<String>,
+    /// How a prop model is held: "carry", "shoulder" or "dig". Unset picks one from the prop's shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grip: Option<String>,
     /// Automatic stride-locked single-footstep SFX: "wood", "wet", "metal"
     #[serde(default)]
     pub auto_footsteps: Option<String>,

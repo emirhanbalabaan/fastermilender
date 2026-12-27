@@ -9,6 +9,7 @@ pub mod exposure;
 pub mod glb_tools;
 pub mod hooks;
 pub mod schema;
+pub mod voice;
 
 pub use assets::{scan_project_assets, AudioAssetInfo, GlbAssetInfo, ProjectAssetCatalog};
 pub use audio_sfx::{
@@ -34,6 +35,7 @@ pub use glb_tools::{
 pub use hooks::{generate_hook_variants, HookVariantInfo, HookVariantsReport};
 pub use schema::{
     story_json_schema, ActorAction, ActorBeat, AtmosphereSpec, AudioTrack, CameraKeyframe,
-    CameraSpec, CaptionSpec, CastMember, LookTarget, MoveSpec, SfxCue, Shot, StageAction, Story,
-    WeatherEvent,
+    CameraSpec, CaptionSpec, CastMember, LookTarget, MotionBlurSpec, MoveSpec, SfxCue, Shot, StageAction, Story,
+    VoiceTrack, WeatherEvent, WordTiming,
 };
+pub use voice::{import_voice, VoiceReport};

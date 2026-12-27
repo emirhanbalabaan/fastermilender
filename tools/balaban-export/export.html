@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Balaban kit to GLB</title>
+<!-- Served by server.mjs under the Chicago project path, so its relative asset paths resolve. -->
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<pre id="log">working</pre>
+<script type="module">
+const log = m => { document.getElementById('log').textContent += '\n' + m; };
+window.onerror = e => log('ERROR ' + e);
+window.onunhandledrejection = e => log('ERROR ' + (e.reason?.stack || e.reason));
+
+const THREE = await import('three');
+const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+const C = await import('./city.js');
+const { loadKit } = await import('./chars.js');
+const { M, building, box, lamp, cart, hotelDoor, groundY, people, V } = C;
+
+// JPEG keeps the GLB small; every texture here is opaque.
+const jpeg = m => { for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) m[k].userData.mimeType = 'image/jpeg'; };
+async function save(root, name, animations = []) {
+  root.updateMatrixWorld(true);
+  root.traverse(o => { if (o.isMesh) jpeg(o.material); });
+  const buf = await new GLTFExporter().parseAsync(root, { binary: true, animations, maxTextureSize: 1024, onlyVisible: true });
+  const r = await fetch('/save?name=' + encodeURIComponent(name), { method: 'POST', body: buf });
+  log(`${name} ${(buf.byteLength / 1e6).toFixed(1)} MB ${r.status}`);
+}
+
+for (const [k, v] of Object.entries(M)) (Array.isArray(v) ? v : [v]).forEach((m, i) => { m.name = `real_${k}${i || ''}`; });
+
+// ---------- street: x axis is the road, houses on both sides
+{
+  const env = new THREE.Group();
+  const put = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; env.add(o); return o; };
+  const rows = [
+    [[14, 4, 0, 0], [12, 3, 2, 1], [15, 4, 1, 1], [11, 4, 3, 1], [14, 5, 0, 1], [13, 4, 4, 1], [15, 4, 2, 1], [14, 5, 1, 1], [16, 4, 0, 1]],
+    [[12, 4, 1, 1], [14, 4, 4, 1], [11, 3, 0, 1], [15, 5, 2, 1], [13, 4, 3, 1], [14, 4, 0, 1], [15, 5, 1, 1], [16, 4, 4, 1]],
+  ];
+  rows.forEach((row, side) => {
+    let x = side ? -20 : -22;
+    row.forEach(([w, floors, brick, shop], i) => {
+      const b = building({ w, floors, brick, shop: !!shop, seed: 3 + i * 7 + side * 41, door: shop ? null : 2 });
+      put(b, x + w / 2, .35, side ? 23 : 0, side ? Math.PI : 0);
+      if (!shop) put(hotelDoor(), x + w / 2 - w / 12 + .0, .35, .02);
+      x += w + .02;
+    });
+    const walk = new THREE.Group();
+    for (let k = 0; k < 70; k++) box(walk, 2.0, .10, 2.5, M.wood, -22 + k * 2.02, .27, side ? 21.7 : 1.3);
+    box(walk, 142, .30, .16, M.beam, 48, .12, side ? 20.4 : 2.6);
+    env.add(C.bake(walk));
+  });
+  for (const [x, z] of [[4, 3.1], [20, 3.1], [36, 3.1], [12, 19.9], [28, 19.9], [44, 19.9]]) put(lamp(), x, 0, z);
+  put(cart(), 15.5, .02, 16.2, 1.45);
+
+  // ---------- both ends of the street are closed by cross-street houses, with a hazy town behind them
+  const copies = env.children.filter(o => o.userData.H);
+  const copy = (i, x, y, z, ry, s = 1) => { const o = copies[i % copies.length].clone(); put(o, x, y, z, ry); o.scale.setScalar(s); return o; };
+  for (const [x, ry, k] of [[117, -Math.PI / 2, 0], [-44, Math.PI / 2, 3]]) for (let i = 0; i < 6; i++) copy(k + i * 2 + 1, x, .1, -26 + i * 14.6, ry);
+  const steeple = () => { const s = new THREE.Group(); box(s, 6, 22, 6, M.brick[3], 0, 11, 0); const c = C.cyl(s, 0, 16, M.roof, 0, 30, 0, 8, 4.4); c.rotation.y = Math.PI / 8; box(s, 6.6, .5, 6.6, M.stone, 0, 22, 0); return C.bake(s); };
+  for (const [x, z] of [[139, 19], [70, -46], [-66, 4], [18, 62]]) put(steeple(), x, 0, z);
+  const rnd = i => { const v = Math.sin(i * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + rnd(i) * .15, d = 135 + rnd(i + 50) * 95; copy(i, 36 + Math.cos(a) * d * 1.15, -.5, 11 + Math.sin(a) * d, -a - Math.PI / 2, .8 + rnd(i + 90) * .55); }
+  { const far = new THREE.Mesh(new THREE.PlaneGeometry(700, 600).rotateX(-Math.PI / 2).translate(36, -.22, 11), M.earth); env.add(far); }
+
+  const NX = 520, NZ = 90, g = new THREE.PlaneGeometry(186, 27, NX, NZ).rotateX(-Math.PI / 2).translate(40, 0, 11.5);
+  const p = g.attributes.position, u = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) { p.setY(i, groundY(p.getX(i), p.getZ(i)) * .6); u.setXY(i, p.getX(i) / 3.1, p.getZ(i) / 3.1); }
+  g.computeVertexNormals();
+  const L = new THREE.TextureLoader(), t = async (f, s) => { const q = await L.loadAsync('./assets/' + f); q.wrapS = q.wrapT = THREE.RepeatWrapping; if (s) q.colorSpace = THREE.SRGBColorSpace; return q; };
+  const mud = new THREE.MeshStandardMaterial({ color: 0x9a7a58, roughness: 1, map: await t('brown_mud_02_Diffuse.jpg', true), normalMap: await t('brown_mud_02_nor_gl.jpg'), roughnessMap: await t('brown_mud_02_Rough.jpg') });
+  mud.name = 'real_ground';
+  env.add(new THREE.Mesh(g, mud));
+  await save(env, 'envs/chicago_street.glb');
+}
+
+// ---------- hand props. Long tools: working end at the origin, shaft along +Y. Hanging things: handle at the origin.
+{
+  const shovel = new THREE.Group();
+  const blade = new THREE.PlaneGeometry(.25, .31, 12, 14), bp = blade.attributes.position;
+  for (let i = 0; i < bp.count; i++) { const u = bp.getX(i) / .125, v = bp.getY(i) / .155; const w = v < 0 ? Math.sqrt(1 - .55 * v * v * v * v) : 1; bp.setXYZ(i, u * .125 * w, bp.getY(i) + .155 - (v < 0 ? .03 * u * u * -v : 0), .032 * u * u + .018 * (v + 1)); }
+  blade.computeVertexNormals();
+  const iron = M.steel.clone(); iron.side = THREE.DoubleSide; iron.name = 'real_shovel_iron';
+  shovel.add(new THREE.Mesh(blade, iron));
+  C.cyl(shovel, .021, .20, iron, 0, .36, .030, 14); C.cyl(shovel, .0165, .84, M.wood, 0, .80, .024, 14);
+  for (const s of [-1, 1]) { const q = C.cyl(shovel, .010, .10, M.wood, s * .032, 1.245, .024, 10); q.rotation.z = -s * .45; }
+  { const q = C.cyl(shovel, .014, .13, M.wood, 0, 1.29, .024, 12); q.rotation.z = Math.PI / 2; }
+  await save(shovel, 'props/shovel.glb');
+
+  const sledge = new THREE.Group();
+  box(sledge, .075, .075, .19, M.iron, 0, .055, 0); C.cyl(sledge, .017, .88, M.wood, 0, .50, 0, 14);
+  await save(sledge, 'props/sledge.glb');
+
+  const lantern = new THREE.Group();
+  const bail = new THREE.Mesh(new THREE.TorusGeometry(.062, .0035, 8, 28, Math.PI), M.iron); bail.position.y = -.062; lantern.add(bail);
+  C.cyl(lantern, .030, .035, M.iron, 0, -.075, 0, 18, .048); C.cyl(lantern, .062, .014, M.iron, 0, -.098, 0, 20);
+  C.cyl(lantern, .044, .145, M.lampG, 0, -.175, 0, 20, .052); C.cyl(lantern, .066, .045, M.iron, 0, -.268, 0, 20);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + .4; C.cyl(lantern, .0035, .16, M.iron, Math.cos(a) * .060, -.175, Math.sin(a) * .060, 6); }
+  await save(lantern, 'props/lantern.glb');
+}
+
+// ---------- people: shader colours become vertex colours (alpha = cloth), garments follow the skeleton
+{
+  const hold = new THREE.Group();
+  const crew = await people(hold, 5);
+  const kit = await loadKit({ base: ['anims/UAL1_Standard.glb'] });
+  const NAMES = { Walk_Loop: 'walk_normal', Idle_Loop: 'idle_tense', Jog_Fwd_Loop: 'run_panic', Push_Loop: 'push' };
+  const clips = Object.entries(NAMES).filter(([src]) => kit.clip(src)).map(([src, dst]) => { const c = kit.clip(src).clone(); c.name = dst; c.tracks = c.tracks.filter(k => !k.name.endsWith('.scale')); return c; });
+  const ss = C.ss;
+  const PEOPLE = [
+    [0, 'gent_tophat', 0x3a3631, 0x26241f, 0xc4906e],
+    [2, 'worker_bowler', 0x3a3d42, 0x2a2b2e, 0xb98463],
+    [1, 'worker_cap', 0x5c4733, 0x37302a, 0xc99a7c],
+  ];
+  for (const [i, id, coat, pants, skin] of PEOPLE) {
+    const c = crew[i];
+    c.show(true); c.place(0, 0, 0, 0);
+    const col = [coat, pants, skin, 0x0d0b0a].map(h => new THREE.Color(h));
+    const drop = (bone, test) => bone.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && test(o)) (drop.list ||= []).push(o); });
+    drop.list = [];
+    drop(c.bone(/pelvis/i), o => o.geometry.type === 'LatheGeometry');
+    drop(c.bone(/^spine_03$/), o => o.geometry.type === 'TorusGeometry');
+    drop.list.forEach(o => o.removeFromParent());
+    // the shirt band must stay inside the new collar
+    c.bone(/^spine_03$/).traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.radiusTop > .05) o.scale.multiply(new THREE.Vector3(.8, 1, .8)); });
+
+    const cloth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .92, vertexColors: true, side: THREE.DoubleSide }); cloth.name = 'person_cloth';
+    let body = null;
+    c.inner.traverse(m => {
+      if (!m.isMesh) return;
+      if (m.isSkinnedMesh) {
+        body ||= m;
+        const g = m.geometry = m.geometry.clone(), r = g.attributes.aReg, P = g.attributes.position, a = new Float32Array(r.count * 4);
+        for (let k = 0; k < r.count; k++) {
+          const v = r.getX(k), collar = v > 1.5 && Math.abs(P.getX(k)) < .2 && P.getY(k) < (Math.abs(P.getX(k)) > .055 || P.getZ(k) < -.03 ? 1.575 : 1.53), q = v < -.5 ? 3 : collar || v < .5 ? 0 : v < 1.5 ? 1 : 2;
+          col[q].toArray(a, k * 4); a[k * 4 + 3] = q < 2 ? 1 : 0;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(a, 4)); g.deleteAttribute('aReg');
+        m.material = cloth;
+      } else { m.material = m.material.clone(); m.material.onBeforeCompile = () => {}; m.material.name = 'person_part'; }
+    });
+
+    const bone = n => body.skeleton.bones.findIndex(b => b.name === n), B = { pelvis: bone('pelvis'), l: bone('thigh_l'), r: bone('thigh_r'), chest: bone('spine_03') };
+    if (Object.values(B).some(v => v < 0)) throw new Error('garment bones missing: ' + JSON.stringify(B));
+    const garment = (g, weights) => {
+      const p = g.attributes.position, n = p.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), a = new Float32Array(n * 4);
+      for (let k = 0; k < n; k++) { weights(p.getX(k), p.getY(k)).forEach(([b, w], j) => { si[k * 4 + j] = b; sw[k * 4 + j] = w; }); col[0].toArray(a, k * 4); a[k * 4 + 3] = 1; }
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setAttribute('color', new THREE.BufferAttribute(a, 4)); g.deleteAttribute('uv');
+      const m = new THREE.SkinnedMesh(g, cloth); m.name = 'garment'; body.parent.add(m); m.position.copy(body.position); m.quaternion.copy(body.quaternion); m.scale.copy(body.scale); m.updateMatrixWorld(true); m.bind(body.skeleton, body.bindMatrix);
+    };
+    { // coat skirt: open in front, deepening folds towards the hem, moves with the thighs
+      const prof = [[.168, 1.13], [.182, 1.06], [.198, .98], [.214, .90], [.228, .82], [.240, .74], [.250, .66], [.257, .58], [.250, .578]].map(q => new THREE.Vector2(...q));
+      const g = new THREE.LatheGeometry(prof, 84, .20, Math.PI * 2 - .40), p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k), y = p.getY(k), z = p.getZ(k), an = Math.atan2(x, z), d = ss(1.05, .60, y);
+        const f = 1 + d * (.050 * Math.sin(an * 9 + 1.3 * Math.sin(an * 2 + i)) + .022 * Math.sin(an * 17 + i));
+        const vent = Math.abs(Math.abs(an) - Math.PI) < .10 ? 1 - .06 * d : 1;
+        p.setXYZ(k, x * f * vent, y - .012 * d * Math.sin(an * 5), z * f * vent * .84);
+      }
+      g.computeVertexNormals();
+      garment(g, (x, y) => { const w = .60 * ss(1.02, .66, y), l = ss(-.10, .10, x); return [[B.pelvis, 1 - w], [B.l, w * l], [B.r, w * (1 - l)]]; });
+    }
+    { // stand-and-fall collar: closes the nape
+      const prof = [[.092, 1.465], [.083, 1.52], [.080, 1.572], [.084, 1.584], [.093, 1.582], [.108, 1.545], [.128, 1.497], [.124, 1.492]].map(q => new THREE.Vector2(...q));
+      const g = new THREE.LatheGeometry(prof, 56, .42, Math.PI * 2 - .84), p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) { const an = Math.abs(Math.atan2(p.getX(k), p.getZ(k))), low = ss(1.3, .42, an); p.setXYZ(k, p.getX(k) * 1.06, p.getY(k) - .035 * low, p.getZ(k) * 1.10 - .024 + .012 * low); }
+      g.computeVertexNormals();
+      garment(g, () => [[B.chest, 1]]);
+    }
+    hold.remove(c.g);
+    await save(c.g, `characters/${id}.glb`, clips);
+  }
+}
+log('DONE');
+</script>

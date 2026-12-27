@@ -71,6 +71,7 @@ let lastTriggeredSfx = new Set<string>();
 const audioCache = new Map<string, AudioBuffer>();
 let audioCtx: AudioContext | null = null;
 let activeBgmNode: AudioBufferSourceNode | null = null;
+let activeVoiceNode: AudioBufferSourceNode | null = null;
 
 function setLog(msg: string): void {
   els.actionLog.textContent = msg;
@@ -253,6 +254,32 @@ function stopBgm(): void {
   }
 }
 
+function stopVoice(): void {
+  if (activeVoiceNode) {
+    try { activeVoiceNode.stop(); } catch { /* ignore */ }
+    activeVoiceNode = null;
+  }
+}
+
+/** Starts the narration at the current playhead position. */
+async function startVoiceIfEnabled(): Promise<void> {
+  stopVoice();
+  const voice = currentStory?.voice;
+  if (!els.chkAudio.checked || !voice) return;
+  const buf = await getAudioBuffer(voice.file);
+  if (!buf || !audioCtx || !playing) return;
+  stopVoice();
+  const offset = currentTime - (voice.at ?? 0);
+  if (offset >= buf.duration) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const gain = audioCtx.createGain();
+  gain.gain.value = voice.volume ?? 1;
+  src.connect(gain).connect(audioCtx.destination);
+  src.start(audioCtx.currentTime + Math.max(0, -offset), Math.max(0, offset));
+  activeVoiceNode = src;
+}
+
 async function startBgmIfEnabled(): Promise<void> {
   stopBgm();
   if (!els.chkAudio.checked || !currentStory?.bgm) return;
@@ -284,6 +311,7 @@ function seekTo(timeSec: number): void {
   if (!currentStory) return;
   currentTime = Math.max(0, Math.min(getTotalDuration(currentStory), timeSec));
   lastTriggeredSfx.clear();
+  if (playing) void startVoiceIfEnabled();
   void engine.renderAtTime(currentTime, els.chkSafeZones.checked).then(updateHud);
 }
 
@@ -294,6 +322,7 @@ function stopPlayback(): void {
     playRaf = null;
   }
   stopBgm();
+  stopVoice();
   els.btnPlay.textContent = 'Play';
   els.idlePill.textContent = 'GPU: On-Demand';
 }
@@ -308,6 +337,7 @@ function tickPlayback(now: number): void {
   if (currentTime >= total) {
     currentTime = 0;
     lastTriggeredSfx.clear();
+    void startVoiceIfEnabled();
   }
   let cursor = 0;
   for (let i = 0; i < currentStory.shots.length; i++) {
@@ -351,6 +381,8 @@ async function fetchHealthAndStory(): Promise<void> {
     const data = (await sResp.json()) as { story: Story; doctor: DoctorReport };
     currentStory = data.story;
     activeShotIdx = -1;
+    // import_voice always writes the same file name
+    if (data.story.voice) audioCache.delete(data.story.voice.file);
     renderSidebar(data.story, data.doctor);
     await engine.loadStory(data.story);
     await engine.renderAtTime(currentTime, els.chkSafeZones.checked);
@@ -444,6 +476,7 @@ els.btnPlay.onclick = () => {
     els.idlePill.textContent = 'GPU: Active';
     lastPerf = performance.now();
     void startBgmIfEnabled();
+    void startVoiceIfEnabled();
     playRaf = requestAnimationFrame(tickPlayback);
   }
 };

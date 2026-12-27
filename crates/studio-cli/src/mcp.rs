@@ -12,6 +12,7 @@ use studio_core::exposure::analyze_storyboard_png;
 use studio_core::glb_tools::{inspect_glb, normalize_and_optimize_glb, optimize_glb_textures};
 use studio_core::hooks::generate_hook_variants;
 use studio_core::schema::{story_json_schema, Shot, Story};
+use studio_core::voice::import_voice;
 
 fn write_json_line(out: &mut impl Write, val: &Value) -> io::Result<()> {
     let line = serde_json::to_string(val)?;
@@ -227,6 +228,19 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "import_voice",
+            "description": "Adds a narration recording to the story: removes only the dead silence at both ends (tempo and pauses stay), times every word with Whisper, corrects the spelling from the script, and turns on one-word captions with BGM ducking. Returns duration, words per minute and every place where the recording differs from the script.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Audio file, absolute or relative to the project." },
+                    "script": { "type": "string", "description": "The narration text exactly as it should appear in captions." },
+                    "emphasis": { "type": "array", "items": { "type": "string" }, "description": "Words to draw in yellow." }
+                },
+                "required": ["input"]
+            }
+        },
+        {
             "name": "render_video",
             "description": "Renders final 1080x1920 H.264 + auto-ducked BGM + 3D spatial stereo/muffled/reverbed multi-SFX + -14 LUFS loudnorm AAC MP4 via the live FasterMilender GPU window.",
             "inputSchema": {
@@ -242,7 +256,11 @@ fn tool_definitions() -> Value {
 async fn try_bridge_post(port: u16, endpoint: &str, body: Value) -> Option<Value> {
     let url = format!("http://127.0.0.1:{port}{endpoint}");
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
+        .timeout(std::time::Duration::from_secs(if endpoint == "/api/mcp/video" {
+            3660
+        } else {
+            120
+        }))
         .build()
         .ok()?;
     let resp = client.post(&url).json(&body).send().await.ok()?;
@@ -290,7 +308,9 @@ async fn handle_tool_call(
                     "warm_noir",
                     "fluorescent_liminal",
                     "moonlit_fog",
-                    "emergency_red"
+                    "emergency_red",
+                    "real_day",
+                    "real_gold"
                 ],
                 "expressions": [
                     "neutral",
@@ -305,7 +325,9 @@ async fn handle_tool_call(
                     "emergency_strobe"
                 ],
                 "particles": ["none", "dust_motes", "rain", "embers"],
-                "props": ["flashlight", "phone_glow"],
+                "props": ["flashlight", "phone_glow", "props/<name>.glb"],
+                "grips": ["carry", "shoulder", "dig"],
+                "motion_blur_modes": ["auto", "all", "off"],
                 "animations": [
                     "idle_tense",
                     "walk_cautious",
@@ -584,6 +606,28 @@ async fn handle_tool_call(
                     Err(e) => tool_text_result(id, json!({ "ok": false, "error": e.to_string() }), true),
                 },
                 Err(e) => tool_text_result(id, json!({ "ok": false, "error": e.to_string() }), true),
+            }
+        }
+        "import_voice" => {
+            let Some(input) = args.get("input").and_then(Value::as_str) else {
+                return tool_text_result(id, json!({ "ok": false, "error": "Missing required `input`" }), true);
+            };
+            let emphasis = args
+                .get("emphasis")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
+            let story_path = project_dir.join("story.json");
+            let result = Story::load(&story_path).map_err(|e| e.to_string()).and_then(|mut story| {
+                let input = resolve_project_path(project_dir, input);
+                let script = args.get("script").and_then(Value::as_str);
+                let rep = import_voice(&mut story, project_dir, &input, script, emphasis)?;
+                story.save(&story_path).map_err(|e| e.to_string())?;
+                Ok(rep)
+            });
+            match result {
+                Ok(rep) => tool_text_result(id, serde_json::to_value(rep).unwrap(), false),
+                Err(e) => tool_text_result(id, json!({ "ok": false, "error": e }), true),
             }
         }
         "render_video" => {

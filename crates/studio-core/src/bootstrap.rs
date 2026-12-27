@@ -85,6 +85,7 @@ pub fn sample_story(title: &str) -> Story {
             }),
             anim: None,
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: Some("wood".to_string()),
             expression: Some("suspicious_squint".to_string()),
             reach_target: None,
@@ -102,6 +103,7 @@ pub fn sample_story(title: &str) -> Story {
             move_path: None,
             anim: Some("look_around".to_string()),
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("suspicious_squint".to_string()),
             reach_target: Some(LookTarget::Actor("DoorHandle".to_string())),
@@ -130,6 +132,7 @@ pub fn sample_story(title: &str) -> Story {
             }),
             anim: None,
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -147,6 +150,8 @@ pub fn sample_story(title: &str) -> Story {
         vram_budget_mb: 650,
         loop_seamless: false,
         master_audio: true,
+        voice: None,
+        motion_blur: None,
         bgm: Some(AudioTrack {
             file: "audio/dark_ambient.wav".to_string(),
             volume: 0.28,
@@ -352,6 +357,7 @@ fn template_midnight_alley() -> Story {
             }),
             anim: None,
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: Some("wet".to_string()),
             expression: Some("suspicious_squint".to_string()),
             reach_target: None,
@@ -367,6 +373,7 @@ fn template_midnight_alley() -> Story {
             move_path: None,
             anim: Some("idle_tense".to_string()),
             prop: None,
+            grip: None,
             auto_footsteps: None,
             expression: Some("neutral".to_string()),
             reach_target: None,
@@ -384,6 +391,7 @@ fn template_midnight_alley() -> Story {
             move_path: None,
             anim: Some("look_around".to_string()),
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -410,6 +418,7 @@ fn template_midnight_alley() -> Story {
             }),
             anim: None,
             prop: None,
+            grip: None,
             auto_footsteps: Some("wet".to_string()),
             expression: None,
             reach_target: None,
@@ -432,6 +441,7 @@ fn template_midnight_alley() -> Story {
             }),
             anim: None,
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: Some("wet".to_string()),
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -447,6 +457,7 @@ fn template_midnight_alley() -> Story {
             move_path: None,
             anim: Some("reach_out".to_string()),
             prop: None,
+            grip: None,
             auto_footsteps: None,
             expression: None,
             reach_target: None,
@@ -464,6 +475,8 @@ fn template_midnight_alley() -> Story {
         vram_budget_mb: 650,
         loop_seamless: false,
         master_audio: true,
+        voice: None,
+        motion_blur: None,
         bgm: Some(AudioTrack {
             file: "audio/tense_pulse.wav".to_string(),
             volume: 0.25,
@@ -639,6 +652,7 @@ fn template_last_elevator() -> Story {
             move_path: None,
             anim: Some("idle_tense".to_string()),
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("suspicious_squint".to_string()),
             reach_target: None,
@@ -656,6 +670,7 @@ fn template_last_elevator() -> Story {
             move_path: None,
             anim: Some("look_around".to_string()),
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -671,6 +686,7 @@ fn template_last_elevator() -> Story {
             move_path: None,
             anim: Some("idle_tense".to_string()),
             prop: None,
+            grip: None,
             auto_footsteps: None,
             expression: None,
             reach_target: None,
@@ -688,6 +704,7 @@ fn template_last_elevator() -> Story {
             move_path: None,
             anim: Some("reach_out".to_string()),
             prop: None,
+            grip: None,
             auto_footsteps: None,
             expression: Some("shock_gasp".to_string()),
             reach_target: None,
@@ -705,6 +722,8 @@ fn template_last_elevator() -> Story {
         vram_budget_mb: 650,
         loop_seamless: false,
         master_audio: true,
+        voice: None,
+        motion_blur: None,
         bgm: Some(AudioTrack {
             file: "audio/dark_ambient.wav".to_string(),
             volume: 0.3,
@@ -897,6 +916,7 @@ fn template_abandoned_subway() -> Story {
             }),
             anim: None,
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: Some("metal".to_string()),
             expression: Some("suspicious_squint".to_string()),
             reach_target: None,
@@ -919,6 +939,7 @@ fn template_abandoned_subway() -> Story {
             }),
             anim: None,
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: Some("metal".to_string()),
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -942,6 +963,7 @@ fn template_abandoned_subway() -> Story {
             move_path: None,
             anim: Some("idle_tense".to_string()),
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -959,6 +981,8 @@ fn template_abandoned_subway() -> Story {
         vram_budget_mb: 650,
         loop_seamless: true,
         master_audio: true,
+        voice: None,
+        motion_blur: None,
         bgm: Some(AudioTrack {
             file: "audio/tense_pulse.wav".to_string(),
             volume: 0.24,
@@ -1106,6 +1130,7 @@ fn template_security_room() -> Story {
             move_path: None,
             anim: Some("look_around".to_string()),
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("suspicious_squint".to_string()),
             reach_target: Some(LookTarget::Actor("MonitorCenter".to_string())),
@@ -1129,6 +1154,7 @@ fn template_security_room() -> Story {
             move_path: None,
             anim: Some("step_back_shock".to_string()),
             prop: Some("phone_glow".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("fear_wide".to_string()),
             reach_target: None,
@@ -1146,6 +1172,8 @@ fn template_security_room() -> Story {
         vram_budget_mb: 650,
         loop_seamless: false,
         master_audio: true,
+        voice: None,
+        motion_blur: None,
         bgm: Some(AudioTrack {
             file: "audio/dark_ambient.wav".to_string(),
             volume: 0.28,
@@ -1282,6 +1310,7 @@ fn template_cabin_porch() -> Story {
             }),
             anim: None,
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: Some("wood".to_string()),
             expression: Some("suspicious_squint".to_string()),
             reach_target: None,
@@ -1299,6 +1328,7 @@ fn template_cabin_porch() -> Story {
             move_path: None,
             anim: Some("step_back_shock".to_string()),
             prop: Some("flashlight".to_string()),
+            grip: None,
             auto_footsteps: None,
             expression: Some("shock_gasp".to_string()),
             reach_target: Some(LookTarget::Actor("CabinHandle".to_string())),
@@ -1316,6 +1346,8 @@ fn template_cabin_porch() -> Story {
         vram_budget_mb: 650,
         loop_seamless: false,
         master_audio: true,
+        voice: None,
+        motion_blur: None,
         bgm: Some(AudioTrack {
             file: "audio/dark_ambient.wav".to_string(),
             volume: 0.25,
@@ -1537,7 +1569,7 @@ pub fn init_project(project_dir: &Path, title: Option<&str>) -> Result<Vec<Strin
 
 This folder is powered by **FasterMilender v4** (`fastermilender.story.v1`), a lightweight Rust + Three.js 3D video engine engineered for **16 GB RAM / 2 GB VRAM** Windows machines.
 
-## 16-Tool Claude Code MCP Suite
+## 17-Tool Claude Code MCP Suite
 - `list_project_assets` — Inventory 3 sculpted characters, 6 thriller environments, mocap `.glb`, and 20 `.wav` SFX/BGM files.
 - `get_story_schema` — Inspect full v4 schema + presets (incl. facial `expression`, `reach_target` 2-bone IK, `waypoints`, `weather_events`, `bokeh` rack focus, `keyframes`, `loop_seamless`).
 - `apply_story_template` — Load `locked_basement`, `midnight_alley`, `last_elevator`, `abandoned_subway`, `security_room`, or `cabin_porch`.
@@ -1551,6 +1583,7 @@ This folder is powered by **FasterMilender v4** (`fastermilender.story.v1`), a l
 - `analyze_exposure` — Check storyboard exposure/contrast (`UNDEREXPOSED_DARK_SHOT`, `OVEREXPOSED_BLOWN_SHOT`, `FLAT_LOW_CONTRAST`).
 - `generate_hook_variants` — Create 3 auto-fixed A/B opening hook story variants under `variants/`.
 - `render_thumbnail` — Render a peak-tension `1080x1920` Shorts poster thumbnail PNG.
+- `import_voice` — Clean a narration recording, time every word against the script, and add it to the story with one-word captions.
 - `render_video` — Export `renders/final.mp4` (`1080x1920`, H.264 + auto-ducked BGM + 3D spatial SFX + `-14 LUFS` `loudnorm` AAC audio).
 "#;
     fs::write(project_dir.join("CLAUDE.md"), claude_md)?;
@@ -1559,7 +1592,7 @@ This folder is powered by **FasterMilender v4** (`fastermilender.story.v1`), a l
     // .claude/skills/fastermilender-director/SKILL.md
     let skill_md = r#"---
 name: fastermilender-director
-description: Direct viral silent/SFX 9:16 English YouTube Shorts in FasterMilender v4 using facial expressions, 2-bone arm IK, curved spline waypoints, half-res Rack Focus DoF, lightning/power-cut weather events, seamless looping, -14 LUFS audio mastering, A/B hooks, thumbnails, and the 16-tool MCP suite.
+description: Direct viral silent/SFX 9:16 English YouTube Shorts in FasterMilender v4 using facial expressions, 2-bone arm IK, curved spline waypoints, half-res Rack Focus DoF, lightning/power-cut weather events, seamless looping, -14 LUFS audio mastering, A/B hooks, thumbnails, and the 17-tool MCP suite.
 ---
 
 # FasterMilender v4 Director Skill

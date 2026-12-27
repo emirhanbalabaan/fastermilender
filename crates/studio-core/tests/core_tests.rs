@@ -584,3 +584,43 @@ fn scene_doctor_detects_unknown_stage_node_and_exposure_doctor_flags_dark_shot()
     );
 }
 
+
+#[test]
+fn voice_track_mixes_over_bgm_and_doctor_checks_it() {
+    let dir = tempdir().unwrap();
+    init_project(dir.path(), Some("Voice Test")).unwrap();
+    let mut story = studio_core::schema::Story::load(&dir.path().join("story.json")).unwrap();
+    story.shots.truncate(1);
+    story.shots[0].duration = 1.2;
+    let voice = |file: &str| studio_core::schema::VoiceTrack {
+        file: file.into(),
+        volume: 1.0,
+        at: 0.2,
+        captions: true,
+        emphasis: vec![],
+        words: vec![studio_core::schema::WordTiming { w: "Hello".into(), s: 0.0, e: 0.4 }],
+    };
+
+    story.voice = Some(voice("audio/missing.wav"));
+    let codes = |s: &studio_core::schema::Story| -> Vec<String> {
+        studio_core::validate_story(s, dir.path()).issues.into_iter().map(|i| i.code).collect()
+    };
+    assert!(codes(&story).contains(&"MISSING_VOICE_FILE".to_string()));
+
+    // An 8 s pad stands in for a recording that is longer than the story
+    story.voice = Some(voice("audio/tense_pulse.wav"));
+    assert!(codes(&story).contains(&"VOICE_LONGER_THAN_STORY".to_string()));
+    assert!(story.bgm.is_some());
+
+    let mut jpg = Vec::new();
+    image::DynamicImage::new_rgb8(1080, 1920)
+        .write_to(&mut Cursor::new(&mut jpg), ImageFormat::Jpeg)
+        .unwrap();
+    let out = dir.path().join("renders/voice.mp4");
+    let mut session =
+        ExportSession::start(&story, dir.path(), &out, FramePixelFormat::Mjpeg, Some("libx264")).unwrap();
+    for _ in 0..36 {
+        session.write_frame(&jpg).unwrap();
+    }
+    assert!(session.finish().unwrap().exists());
+}

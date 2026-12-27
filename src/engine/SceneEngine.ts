@@ -16,12 +16,15 @@ import {
   VignetteEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import type { CameraControlMode, LookTarget, PostFxMode, Story } from '../types';
+import type { CameraControlMode, LookTarget, PostFxMode, Shot, Story } from '../types';
 import { ActorController, type LoadedActor } from './ActorController';
 import { buildProceduralFallbackEnv, createAtmosphere, type AtmosphereHandle } from './Atmosphere';
 import { applyCameraRig } from './CameraRig';
 import { applyMicroTexturesToObject, disposeMicroTextures } from './MicroTextures';
+import { applyRealisticSurfaces, RealisticLook } from './RealisticLook';
+import { blurModeForShot, FrameAccumulator, planBlur, screenMotionPx } from './MotionBlur';
 import { drawShortsOverlay } from './ShortsOverlay';
+import { drawWordCaptions, loadCaptionFont } from './WordCaptions';
 import { evaluateEasing, evaluateStageAction, mapGlobalTimeToShot, sampleActorPosition } from './timeline';
 
 interface EnvNodeRest {
@@ -69,6 +72,8 @@ export class SceneEngine {
 
   private envRT: THREE.WebGLRenderTarget;
   private composer?: EffectComposer;
+  private real: RealisticLook;
+  private accumulator = new FrameAccumulator();
   private caEffect?: ChromaticAberrationEffect;
   private dofEffect?: DepthOfFieldEffect;
   private postFxMode: PostFxMode = 'cinematic';
@@ -81,6 +86,7 @@ export class SceneEngine {
   private castHeights: Record<string, number> = {};
 
   private currentStory: Story | null = null;
+  private loadQueue: Promise<void> = Promise.resolve();
   private pendingRaf: number | null = null;
   private lastTime = 0;
   private showSafeZones = true;
@@ -120,6 +126,7 @@ export class SceneEngine {
     this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.05, 100);
     this.atmosphere = createAtmosphere(this.scene);
     this.actorController = new ActorController(this.renderer);
+    this.real = new RealisticLook(this.renderer, this.scene, this.camera, assetBaseUrl);
 
     // OrbitControls attached to visible canvas, active ONLY in free_orbit mode (0% idle GPU!)
     this.controls = new OrbitControls(this.camera, displayCanvas);
@@ -218,6 +225,7 @@ export class SceneEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.composer?.setSize(w, h);
+    this.real.setSize(w, h);
   }
 
   setShowSafeZones(enabled: boolean): void {
@@ -298,7 +306,13 @@ export class SceneEngine {
     this.composer = composer;
   }
 
-  async loadStory(story: Story): Promise<void> {
+  /** Queued: overlapping loads would each add their own copy of a new actor to the scene. */
+  loadStory(story: Story): Promise<void> {
+    this.loadQueue = this.loadQueue.catch(() => undefined).then(() => this.loadStoryNow(story));
+    return this.loadQueue;
+  }
+
+  private async loadStoryNow(story: Story): Promise<void> {
     this.currentStory = story;
     await this.actorController.loadExternalAnimations(story.animations, this.assetBaseUrl);
 
@@ -320,6 +334,15 @@ export class SceneEngine {
         this.scene.add(actor.root);
       }
     }
+
+    for (const shot of story.shots) {
+      for (const [id, action] of Object.entries(shot.actors)) {
+        const actor = this.loadedActors.get(id);
+        if (!actor || !action.prop?.endsWith('.glb')) continue;
+        await this.actorController.loadHandProp(actor, action.prop, `${this.assetBaseUrl}/${action.prop.replace(/^\/+/, '')}`);
+      }
+    }
+    if (story.voice?.words?.length) await loadCaptionFont();
 
     await this.renderAtTime(this.lastTime, this.showSafeZones);
   }
@@ -343,7 +366,8 @@ export class SceneEngine {
       envObj.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.receiveShadow = true;
-          child.castShadow = false;
+          // The realistic sun covers the whole street, so its sets cast real shadows
+          child.castShadow = (child.material as THREE.Material).name?.startsWith('real_') ?? false;
         }
       });
     } else {
@@ -351,6 +375,7 @@ export class SceneEngine {
     }
 
     applyMicroTexturesToObject(envObj);
+    applyRealisticSurfaces(envObj);
     envObj.traverse((child) => {
       if (!child.name || this.envNodeRest.has(child.name)) return;
       const seenMats = new Set<THREE.MeshStandardMaterial>();
@@ -446,11 +471,70 @@ export class SceneEngine {
   ): Promise<void> {
     if (!this.currentStory || this.currentStory.shots.length === 0) return;
     this.lastTime = globalTime;
-    const mapping = mapGlobalTimeToShot(this.currentStory, globalTime);
-    const { shot, shotIndex, localTime, u } = mapping;
+    const { shot, localTime } = await this.renderScene(this.currentStory, globalTime, forceDirectorCamera);
+    const { width: w, height: h } = this.compositeCanvas;
+    this.compositeCtx.clearRect(0, 0, w, h);
+    this.compositeCtx.drawImage(this.renderer.domElement, 0, 0, w, h);
+    this.drawOverlay(this.currentStory, shot, localTime, globalTime, showSafeZones);
+  }
+
+  /**
+   * Renders one export frame with motion blur where the picture moves fast.
+   * Text is drawn after the average so captions stay sharp. Returns the number of sub-frames.
+   */
+  async renderVideoFrame(globalTime: number): Promise<number> {
+    const story = this.currentStory;
+    if (!story || story.shots.length === 0) return 0;
+    const fps = Math.max(1, story.fps);
+    const { width: w, height: h } = this.compositeCanvas;
+    // Half a millisecond forward: frame times such as 90/30 must not land before their cut by rounding
+    const { shot, shotIndex, shotStart, localTime } = mapGlobalTimeToShot(story, globalTime + 5e-4);
+    const px = screenMotionPx(shot, shotIndex, this.castHeights, localTime, fps, w, h);
+    const plan = planBlur(px, blurModeForShot(story, shot));
+    if (plan.samples <= 1) {
+      await this.renderAtTime(globalTime, false, true);
+      return 1;
+    }
+    this.lastTime = globalTime;
+    // The shutter never crosses a cut
+    const lo = Math.max(shotStart + 1e-4, globalTime - plan.shutter / fps / 2);
+    const hi = Math.min(shotStart + shot.duration - 1e-4, globalTime + plan.shutter / fps / 2);
+    this.accumulator.begin(w, h);
+    for (let i = 0; i < plan.samples; i++) {
+      await this.renderScene(story, lo + ((hi - lo) * i) / (plan.samples - 1), true, globalTime);
+      this.accumulator.add(this.renderer.domElement);
+    }
+    this.accumulator.drawTo(this.compositeCtx);
+    this.drawOverlay(story, shot, localTime, globalTime, false);
+    return plan.samples;
+  }
+
+  private drawOverlay(story: Story, shot: Shot, localTime: number, globalTime: number, showSafeZones: boolean): void {
+    const { width: w, height: h } = this.compositeCanvas;
+    drawShortsOverlay(this.compositeCtx, w, h, shot.caption, localTime, showSafeZones, shot.transition);
+    drawWordCaptions(this.compositeCtx, w, h, story.voice, globalTime);
+  }
+
+  /** Draws the 3D picture into the WebGL canvas. `grainTime` keeps film grain equal across sub-frames. */
+  private async renderScene(
+    story: Story,
+    globalTime: number,
+    forceDirectorCamera: boolean,
+    grainTime = globalTime
+  ): Promise<{ shot: Shot; localTime: number }> {
+    const { shot, shotIndex, localTime, u } = mapGlobalTimeToShot(story, globalTime);
 
     await this.ensureShotEnvironment(shot.environment);
+    const useReal = RealisticLook.handles(shot.atmosphere.preset);
+    if (!useReal && this.real.isActive) {
+      this.real.deactivate(this.atmosphere);
+      this.scene.fog = null;
+      this.setRenderSize(this.compositeCanvas.width, this.compositeCanvas.height);
+    }
     this.atmosphere.apply(this.scene, shot.atmosphere, localTime);
+    if (useReal) {
+      await this.real.apply(shot.atmosphere.preset, this.atmosphere, grainTime, 1);
+    }
 
     // Reset living stage objects to rest pose before deterministic per-frame evaluation
     for (const rest of this.envNodeRest.values()) {
@@ -513,6 +597,7 @@ export class SceneEngine {
     } else {
       this.controls.update();
     }
+    if (useReal) this.real.fitSun(this.atmosphere.keyLight);
 
     if (this.caEffect) {
       if (shot.transition === 'glitch_cut' && localTime < 0.22) {
@@ -549,25 +634,15 @@ export class SceneEngine {
       }
     }
 
-    if (this.composer && this.postFxMode !== 'raw_ultra_low') {
+    if (useReal) {
+      this.real.render();
+    } else if (this.composer && this.postFxMode !== 'raw_ultra_low') {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
     }
 
-    const w = this.compositeCanvas.width;
-    const h = this.compositeCanvas.height;
-    this.compositeCtx.clearRect(0, 0, w, h);
-    this.compositeCtx.drawImage(this.renderer.domElement, 0, 0, w, h);
-    drawShortsOverlay(
-      this.compositeCtx,
-      w,
-      h,
-      shot.caption,
-      localTime,
-      showSafeZones,
-      shot.transition
-    );
+    return { shot, localTime };
   }
 
   getEstimatedTextureMemoryInfo(): { textures: number; geometries: number; calls: number } {
@@ -587,6 +662,7 @@ export class SceneEngine {
     this.atmosphere.dispose();
     this.actorController.dispose();
     this.composer?.dispose();
+    this.real.dispose();
     this.envRT.dispose();
     disposeMicroTextures();
     this.renderer.dispose();

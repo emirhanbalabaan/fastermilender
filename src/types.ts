@@ -3,6 +3,26 @@ export interface AudioTrack {
   volume: number;
 }
 
+export interface WordTiming {
+  w: string;
+  s: number;
+  e: number;
+}
+
+export interface VoiceTrack {
+  file: string;
+  volume?: number;
+  at?: number;
+  captions?: boolean;
+  emphasis?: string[];
+  words?: WordTiming[];
+}
+
+export interface MotionBlurSpec {
+  mode: 'auto' | 'all' | 'off' | string;
+  full_shots?: string[];
+}
+
 export interface CastMember {
   model: string;
   height_meters: number;
@@ -76,6 +96,7 @@ export interface ActorAction {
   move?: MoveSpec | null;
   anim?: string | null;
   prop?: 'flashlight' | 'phone_glow' | string | null;
+  grip?: 'carry' | 'shoulder' | 'dig' | string | null;
   auto_footsteps?: 'wood' | 'wet' | 'metal' | string | null;
   expression?: 'neutral' | 'fear_wide' | 'suspicious_squint' | 'shock_gasp' | 'relief' | string | null;
   reach_target?: LookTarget | null;
@@ -124,6 +145,8 @@ export interface Story {
   loop_seamless?: boolean;
   master_audio?: boolean;
   bgm?: AudioTrack | null;
+  voice?: VoiceTrack | null;
+  motion_blur?: MotionBlurSpec | null;
   animations?: Record<string, string>;
   cast: Record<string, CastMember>;
   shots: Shot[];

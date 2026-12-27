@@ -16,7 +16,7 @@ use studio_core::schema::{story_json_schema, Story};
 #[command(
     name = "fastermilender",
     version,
-    about = "Lightweight 3D silent/SFX YouTube Shorts engine & 16-tool Claude Code MCP server (v4)"
+    about = "Lightweight 3D silent/SFX YouTube Shorts engine & 17-tool Claude Code MCP server (v4)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -95,6 +95,18 @@ enum Commands {
         #[arg(long, default_value_t = 1.0)]
         pitch: f32,
     },
+    /// Add a narration recording with word-by-word captions to story.json (needs Python with faster-whisper)
+    Voice {
+        input: PathBuf,
+        #[arg(long, default_value = ".")]
+        project: PathBuf,
+        /// Text file with the narration script; its spelling is used in captions
+        #[arg(long)]
+        script: Option<PathBuf>,
+        /// Comma separated words to draw in yellow
+        #[arg(long, value_delimiter = ',')]
+        emphasis: Vec<String>,
+    },
     /// Generate 3 auto-fixed A/B opening hook story variants under `variants/`
     Hooks {
         #[arg(default_value = ".")]
@@ -145,7 +157,7 @@ enum Commands {
         #[arg(long, default_value_t = DEFAULT_BRIDGE_PORT)]
         port: u16,
     },
-    /// Run the Claude Code 16-tool MCP JSON-RPC 2.0 server over stdio
+    /// Run the Claude Code 17-tool MCP JSON-RPC 2.0 server over stdio
     Mcp {
         #[arg(long, default_value = ".")]
         project: PathBuf,
@@ -289,6 +301,14 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 intensity,
                 pitch,
             )?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+        }
+        Commands::Voice { input, project, script, emphasis } => {
+            let story_path = project.join("story.json");
+            let mut story = Story::load(&story_path)?;
+            let script = script.map(std::fs::read_to_string).transpose()?;
+            let rep = studio_core::voice::import_voice(&mut story, &project, &input, script.as_deref(), emphasis)?;
+            story.save(&story_path)?;
             println!("{}", serde_json::to_string_pretty(&rep)?);
         }
         Commands::Hooks { project, out_dir } => {

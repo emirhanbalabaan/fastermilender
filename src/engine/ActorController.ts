@@ -5,6 +5,8 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import type { ActorAction, CastMember, LookTarget, Shot } from '../types';
 import { resolveLookPoint } from './CameraRig';
 import { applyMicroTexturesToObject } from './MicroTextures';
+import { applyClothSurfaces } from './RealisticLook';
+import { defaultGrip, findHandRig, holdProp, releaseHands, type GripStyle, type HandRig } from './HandTools';
 import {
   computeBeatBlend,
   computeStridePhase,
@@ -46,6 +48,8 @@ export interface LoadedActor {
   rig: RigNodes;
   morphMeshes: THREE.Mesh[];
   props?: PropHandles;
+  handRig: HandRig | null;
+  handProps: Map<string, THREE.Object3D>;
   restRotations: Map<THREE.Object3D, THREE.Euler>;
   restPositions: Map<THREE.Object3D, THREE.Vector3>;
   restScales: Map<THREE.Object3D, THREE.Vector3>;
@@ -394,6 +398,7 @@ export class ActorController {
     model.position.y -= scaledBox.min.y;
 
     applyMicroTexturesToObject(model);
+    applyClothSurfaces(model);
 
     const morphMeshes: THREE.Mesh[] = [];
     model.traverse((obj) => {
@@ -458,6 +463,8 @@ export class ActorController {
       rig,
       morphMeshes,
       props,
+      handRig: findHandRig(model),
+      handProps: new Map(),
       restRotations,
       restPositions,
       restScales,
@@ -466,7 +473,43 @@ export class ActorController {
     };
   }
 
+  /** Loads a hand prop model once per actor. */
+  async loadHandProp(actor: LoadedActor, file: string, url: string): Promise<void> {
+    if (actor.handProps.has(file)) return;
+    const prop = (await this.gltfLoader.loadAsync(url)).scene;
+    prop.userData.shaftLength = new THREE.Box3().setFromObject(prop).max.y;
+    prop.userData.defaultGrip = defaultGrip(prop);
+    prop.visible = false;
+    prop.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
+      o.userData.actorId = actor.id;
+    });
+    applyMicroTexturesToObject(prop);
+    actor.root.add(prop);
+    actor.handProps.set(file, prop);
+    if (!actor.handRig) console.warn(`Actor "${actor.id}" has no arm bones, "${file}" cannot be held.`);
+  }
+
   updateActor(
+    actor: LoadedActor,
+    action: ActorAction,
+    shot: Shot,
+    localTime: number,
+    u: number,
+    resolveWorldPoint?: (target: LookTarget, shot: Shot, u: number) => [number, number, number] | null
+  ): void {
+    if (actor.handRig) releaseHands(actor.handRig);
+    this.poseActor(actor, action, shot, localTime, u, resolveWorldPoint);
+    for (const [file, prop] of actor.handProps) {
+      prop.visible = file === action.prop && actor.handRig !== null;
+      if (!prop.visible) continue;
+      const grip = (action.grip ?? prop.userData.defaultGrip) as GripStyle;
+      const cycle = grip === 'dig' ? localTime : action.move ? computeStridePhase(action, u, 1.25).phaseRad : 0;
+      holdProp(actor.handRig!, actor.root, prop, grip, actor.heightMeters, cycle);
+    }
+  }
+
+  private poseActor(
     actor: LoadedActor,
     action: ActorAction,
     shot: Shot,
@@ -491,7 +534,8 @@ export class ActorController {
     for (const [node, p] of actor.restPositions.entries()) node.position.copy(p);
     for (const [node, sc] of actor.restScales.entries()) node.scale.copy(sc);
 
-    const propKind = (action.prop ?? '').toLowerCase();
+    // Prop models are handled by HandTools after the pose
+    const propKind = action.prop?.endsWith('.glb') ? '' : (action.prop ?? '').toLowerCase();
     if (actor.props) {
       actor.props.flashlight.visible = propKind === 'flashlight';
       actor.props.phoneGlow.visible = propKind === 'phone_glow';

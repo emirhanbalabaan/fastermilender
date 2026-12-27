@@ -382,6 +382,74 @@ pub fn validate_story(story: &Story, project_dir: &Path) -> DoctorReport {
         }
     }
 
+    if let Some(voice) = &story.voice {
+        let p = project_dir.join(&voice.file);
+        if !p.exists() {
+            issues.push(DoctorIssue {
+                severity: IssueSeverity::Error,
+                code: "MISSING_VOICE_FILE".into(),
+                shot_id: None,
+                message: format!("Voice file not found: {}", voice.file),
+                fix_hint: Some("Run the `import_voice` tool or remove voice.".into()),
+            });
+        } else if let Some(len) = crate::audio_sfx::wav_duration_secs(&p) {
+            let end = voice.at.max(0.0) + len;
+            let total = story.total_duration_secs();
+            if end > total + 0.02 {
+                issues.push(DoctorIssue {
+                    severity: IssueSeverity::Warning,
+                    code: "VOICE_LONGER_THAN_STORY".into(),
+                    shot_id: None,
+                    message: format!("Voice ends at {end:.2}s but the story is {total:.2}s; the end is cut off."),
+                    fix_hint: Some("Lengthen the shots to cover the voice.".into()),
+                });
+            }
+        }
+        if voice.captions && !voice.words.is_empty() {
+            for shot in &story.shots {
+                if shot.caption.as_ref().is_some_and(|c| c.style != "hook_banner") {
+                    issues.push(DoctorIssue {
+                        severity: IssueSeverity::Warning,
+                        code: "CAPTION_OVERLAP".into(),
+                        shot_id: Some(shot.id.clone()),
+                        message: "The shot caption and the spoken-word captions use the same place.".into(),
+                        fix_hint: Some("Remove the shot caption, use style 'hook_banner', or set voice.captions to false.".into()),
+                    });
+                }
+            }
+        }
+    }
+
+    for shot in &story.shots {
+        let hdri = match shot.atmosphere.preset.as_str() {
+            "real_day" => Some("hdri/sky_day_cloudy.hdr"),
+            "real_gold" => Some("hdri/sky_sunset.hdr"),
+            _ => None,
+        };
+        if let Some(rel) = hdri.filter(|rel| !project_dir.join(rel).exists()) {
+            issues.push(DoctorIssue {
+                severity: IssueSeverity::Error,
+                code: "MISSING_HDRI".into(),
+                shot_id: Some(shot.id.clone()),
+                message: format!("Atmosphere '{}' needs {rel}.", shot.atmosphere.preset),
+                fix_hint: Some("Copy the sky file into the project's hdri folder.".into()),
+            });
+        }
+        for (name, action) in &shot.actors {
+            if let Some(rel) = action.prop.as_deref().filter(|p| p.ends_with(".glb")) {
+                if !project_dir.join(rel).exists() {
+                    issues.push(DoctorIssue {
+                        severity: IssueSeverity::Error,
+                        code: "MISSING_PROP_MODEL".into(),
+                        shot_id: Some(shot.id.clone()),
+                        message: format!("Prop of '{name}' not found: {rel}"),
+                        fix_hint: Some("Point prop to an existing .glb in props/.".into()),
+                    });
+                }
+            }
+        }
+    }
+
     for (name, member) in &story.cast {
         cast_heights.insert(name.clone(), member.height_meters.max(0.5));
         let model_path = project_dir.join(&member.model);

@@ -106,6 +106,7 @@ struct AudioInput {
     volume: f32,
     delay_ms: u64,
     is_bgm: bool,
+    is_voice: bool,
     muffled: bool,
     reverb_filter: Option<&'static str>,
 }
@@ -164,6 +165,25 @@ fn collect_audio_inputs(story: &Story, project_dir: &Path) -> Vec<AudioInput> {
                 volume: bgm.volume.clamp(0.0, 2.0),
                 delay_ms: 0,
                 is_bgm: true,
+                is_voice: false,
+                muffled: false,
+                reverb_filter: None,
+            });
+        }
+    }
+
+    if let Some(voice) = &story.voice {
+        let p = project_dir.join(&voice.file);
+        if p.exists() {
+            let vol = voice.volume.clamp(0.0, 2.5);
+            inputs.push(AudioInput {
+                path: p,
+                gain_l: vol,
+                gain_r: vol,
+                volume: vol,
+                delay_ms: (voice.at.max(0.0) * 1000.0).round() as u64,
+                is_bgm: false,
+                is_voice: true,
                 muffled: false,
                 reverb_filter: None,
             });
@@ -201,6 +221,7 @@ fn collect_audio_inputs(story: &Story, project_dir: &Path) -> Vec<AudioInput> {
                     volume: vol,
                     delay_ms: (start_s * 1000.0).round() as u64,
                     is_bgm: false,
+                    is_voice: false,
                     muffled: cue.muffled,
                     reverb_filter: infer_reverb_filter(
                         cue.reverb.as_deref(),
@@ -294,7 +315,7 @@ impl ExportSession {
             if duck_windows.len() >= 8 {
                 break;
             }
-            if inp.is_bgm || inp.volume < 0.72 {
+            if inp.is_bgm || inp.is_voice || inp.volume < 0.72 {
                 continue;
             }
             let fname = inp
@@ -308,6 +329,10 @@ impl ExportSession {
             let t0 = inp.delay_ms as f32 / 1000.0;
             duck_windows.push((t0, (t0 + 0.65).min(total_dur)));
         }
+
+        // The voice also drives a compressor on the BGM so music drops under speech and returns in pauses
+        let duck_bgm_under_voice =
+            audio_inputs.iter().any(|a| a.is_voice) && audio_inputs.iter().any(|a| a.is_bgm);
 
         for (i, inp) in audio_inputs.iter().enumerate() {
             let input_idx = i + 2;
@@ -325,8 +350,16 @@ impl ExportSession {
                 if !story.loop_seamless {
                     bgm_chain.push_str(&format!(",afade=t=out:st={fade_start:.3}:d=0.8"));
                 }
-                bgm_chain.push_str(&format!("[{label}]"));
-                filters.push(bgm_chain);
+                if duck_bgm_under_voice {
+                    bgm_chain.push_str("[bgmraw]");
+                    filters.push(bgm_chain);
+                    filters.push(format!(
+                        "[bgmraw][voicekey]sidechaincompress=threshold=0.02:ratio=5:attack=25:release=400[{label}]"
+                    ));
+                } else {
+                    bgm_chain.push_str(&format!("[{label}]"));
+                    filters.push(bgm_chain);
+                }
             } else {
                 let mut chain = format!("[{input_idx}:a]aresample=44100,aformat=channel_layouts=mono");
                 if inp.muffled {
@@ -340,8 +373,16 @@ impl ExportSession {
                     chain.push(',');
                     chain.push_str(reverb);
                 }
-                chain.push_str(&format!(",adelay={}|{}[{label}]", inp.delay_ms, inp.delay_ms));
-                filters.push(chain);
+                chain.push_str(&format!(",adelay={}|{}", inp.delay_ms, inp.delay_ms));
+                if inp.is_voice && duck_bgm_under_voice {
+                    // Padded: the compressor would otherwise end the music together with the voice
+                    chain.push_str(&format!(",asplit=2[{label}][vk]"));
+                    filters.push(chain);
+                    filters.push(format!("[vk]apad,atrim=0:{total_dur:.3}[voicekey]"));
+                } else {
+                    chain.push_str(&format!("[{label}]"));
+                    filters.push(chain);
+                }
             }
             mix_labels.push(format!("[{label}]"));
         }

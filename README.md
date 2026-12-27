@@ -1,6 +1,6 @@
 # FasterMilender (v4 — Viral Production & Expression Suite)
 
-**Blender’a alternatif, 16 GB RAM / 2 GB VRAM Windows bilgisayarlar için tasarlanmış ultra-hafif Rust + Three.js 3D İngilizce Sessiz/SFX YouTube Shorts stüdyosu & 16 araçlı Claude Code MCP sunucusu.**
+**Blender’a alternatif, 16 GB RAM / 2 GB VRAM Windows bilgisayarlar için tasarlanmış ultra-hafif Rust + Three.js 3D İngilizce Sessiz/SFX YouTube Shorts stüdyosu & 17 araçlı Claude Code MCP sunucusu.**
 
 ---
 
@@ -24,12 +24,20 @@
   - Smart GLB Normalizer (`import_and_normalize_glb` / `normalize-glb`: boy ölçekleme, `min_y = 0` zemine oturtma, XZ merkezleme, doku küçültme).
   - A/B açılış kancası üreticisi (`generate_hook_variants` / `fastermilender hooks`), yüksek kontrast `1080×1920` poster kapak (`render_thumbnail` / `fastermilender thumbnail`) ve `fastermilender batch`.
 
+- **Gerçekçi Görünüm, Seslendirme & Altyazı:**
+  - `real_day` ve `real_gold` atmosferleri: HDRI gökyüzü + güneş gölgesi, N8AO, bloom, AgX ve film tonu.
+  - `import_voice` / `fastermilender voice`: seslendirmeyi ekler, kelime zamanlarını Whisper ile çıkarır, müziği sesin altında kısar. Kelime kelime altyazı (Montserrat 900) ve sarı vurgu kelimeleri.
+  - Hızlı kamera hareketinde otomatik hareket bulanıklığı (`story.motion_blur`).
+  - Elde alet: `prop` (`props/x.glb`) + `grip` (`carry`, `shoulder`, `dig`).
+  - `tools/balaban-export`: kendi three.js setlerini ve karakterlerini `.glb` olarak dışa aktarma örneği. Yerel `BuilderGo/shorts` klasörünü bekler, setler bu depoda yoktur.
+
 ---
 
 ## Windows Kurulumu ve Çalıştırma
 
 ### Gereksinimler
 - **Rust** (`rustup`), **Node.js 20+**, **FFmpeg** (`winget install Gyan.FFmpeg`)
+- **Seslendirme için (isteğe bağlı):** Python 3 + `pip install faster-whisper`
 - **Tauri v2 Windows:** WebView2 (Windows 11'de hazır) + Microsoft C++ Build Tools
 
 ### Hızlı Başlangıç (`build-windows.bat`)
@@ -41,7 +49,7 @@ build-windows.bat release   REM fastermilender.exe CLI/MCP + FasterMilender.exe 
 
 ---
 
-## Claude Code MCP Suite (16 Araç)
+## Claude Code MCP Suite (17 Araç)
 Proje klasöründeki `.mcp.json`, Claude Code'u doğrudan `fastermilender mcp --project .` sunucusuna bağlar:
 1. `get_story_schema` — Şema + tüm v4 presetler (`expressions`, `weather_events`, `sfx_synth_presets`, `custom_spline`)
 2. `list_project_assets` — Karakter, mekan (6), mocap `.glb` ve `.wav` SFX/BGM (20+) envanteri
@@ -59,6 +67,7 @@ Proje klasöründeki `.mcp.json`, Claude Code'u doğrudan `fastermilender mcp --
 14. `generate_hook_variants` — İlk 2 sn için 3 otomatik onarımlı A/B açılış varyantı (`variants/`)
 15. `render_thumbnail` — En yüksek gerilim anından `1080×1920` yüksek kontrast kapak görseli PNG
 16. `render_video` — Canlı stüdyodan deterministik `1080x1920` H.264 + ducked BGM + 3D uzamsal SFX + `-14 LUFS` AAC `MP4`
+17. `import_voice` — Seslendirme ekleme, kelime zamanlama ve metin karşılaştırması (`input`, `script`, `emphasis`)
 
 ## CLI Komutları
 ```bash
@@ -74,6 +83,7 @@ fastermilender synthesize-sfx metal_scrape --project examples/the-locked-basemen
 fastermilender hooks examples/the-locked-basement
 fastermilender thumbnail examples/the-locked-basement --out previews/thumbnail.png
 fastermilender batch examples/the-locked-basement/variants --project examples/the-locked-basement
+fastermilender voice voice.wav --project examples/the-locked-basement --script script.txt --emphasis moved,inside
 fastermilender doctor
 fastermilender render-fallback examples/the-locked-basement --out previews/storyboard.png
 fastermilender check-exposure examples/the-locked-basement/previews/storyboard.png --shots 3

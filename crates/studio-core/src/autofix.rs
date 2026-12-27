@@ -290,6 +290,7 @@ pub fn auto_fix_story(story: &mut Story, project_dir: &Path) -> AutoFixReport {
                             move_path: None,
                             anim: Some("idle_tense".to_string()),
                             prop: None,
+                            grip: None,
                             auto_footsteps: None,
                             expression: None,
                             reach_target: None,
